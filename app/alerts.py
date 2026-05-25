@@ -274,9 +274,9 @@ def _send_recovery_email(events: list[dict[str, Any]]) -> bool:
     count = len(events)
     if count == 1:
         ev = events[0]
-        subject = f"[{env}] ✅ Túnel recuperado: {ev['tunnel_name']}"
+        subject = f"[Success] Tunel en {ev['tunnel_name']} recuperado - Cloudflared"
     else:
-        subject = f"[{env}] ✅ {count} túneles recuperados"
+        subject = f"[Success] {count} túneles recuperados - Cloudflared"
 
     rows_html = ""
     rows_text = ""
