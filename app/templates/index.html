@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tuneles de Cloudflared - Quaga</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a0b;
+            --bg-2: #111114;
+            --bg-3: #1a1a1f;
+            --border: #27272e;
+            --text: #e4e4e7;
+            --text-dim: #71717a;
+            --green: #10b981;
+            --amber: #f59e0b;
+            --red: #ef4444;
+            --gray: #64748b;
+            --blue: #3b82f6;
+        }
+        html, body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Geist', -apple-system, sans-serif;
+            font-feature-settings: "ss01", "ss02", "cv01", "cv11";
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .grid-bg {
+            background-image:
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+        .card {
+            background: var(--bg-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+        .pulse-dot {
+            position: relative;
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+        }
+        .pulse-dot.healthy { background: var(--green); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); animation: pulse-green 2s infinite; }
+        .pulse-dot.degraded { background: var(--amber); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); animation: pulse-amber 2s infinite; }
+        .pulse-dot.down { background: var(--red); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); animation: pulse-red 1.5s infinite; }
+        .pulse-dot.inactive { background: var(--gray); }
+        .pulse-dot.unknown { background: var(--gray); }
+        @keyframes pulse-green { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,0.5); } 70% { box-shadow: 0 0 0 6px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+        @keyframes pulse-amber { 0% { box-shadow: 0 0 0 0 rgba(245,158,11,0.5); } 70% { box-shadow: 0 0 0 6px rgba(245,158,11,0); } 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); } }
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.6); } 70% { box-shadow: 0 0 0 8px rgba(239,68,68,0); } 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); } }
+        .row:hover { background: var(--bg-3); cursor: pointer; }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .badge.healthy { background: rgba(16, 185, 129, 0.1); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.2); }
+        .badge.degraded { background: rgba(245, 158, 11, 0.1); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.2); }
+        .badge.down { background: rgba(239, 68, 68, 0.1); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.2); }
+        .badge.inactive, .badge.unknown { background: rgba(100, 116, 139, 0.1); color: var(--gray); border: 1px solid rgba(100, 116, 139, 0.2); }
+        .stat-card {
+            position: relative;
+            overflow: hidden;
+        }
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 2px;
+        }
+        .stat-card.healthy::before { background: var(--green); }
+        .stat-card.degraded::before { background: var(--amber); }
+        .stat-card.down::before { background: var(--red); }
+        .stat-card.inactive::before { background: var(--gray); }
+        .filter-btn {
+            padding: 6px 12px;
+            font-size: 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--bg-2);
+            color: var(--text-dim);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .filter-btn:hover { color: var(--text); border-color: #3a3a44; }
+        .filter-btn.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+        .live-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-dim);
+        }
+        .live-indicator .dot {
+            width: 6px; height: 6px;
+            background: var(--green);
+            border-radius: 999px;
+            animation: blink 2s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    </style>
+</head>
+<body class="grid-bg min-h-screen">
+<div x-data="dashboard()" x-init="init()" class="max-w-[1600px] mx-auto px-6 py-6">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-8 pb-4 border-b border-zinc-800">
+        <div>
+            <div class="flex items-center gap-3">
+                <img src="https://quaga.com/wp-content/uploads/2025/10/Recurso-1@8cx.svg" alt="Quaga" class="h-[65px] w-auto">
+            </div>
+        </div>
+        <div class="flex items-center gap-6">
+            <div class="live-indicator">
+                <span class="dot"></span>
+                <span x-text="loading ? 'Actualizando…' : 'En vivo'"></span>
+            </div>
+            <div class="text-right">
+                
+                <div class="text-sm mono" x-text="lastPollHuman"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Stats -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div class="card stat-card healthy p-5">
+            <div class="text-xs text-zinc-500 uppercase tracking-wider mb-2">Healthy</div>
+            <div class="flex items-baseline gap-2">
+                <div class="text-4xl font-bold mono" x-text="counts.healthy || 0"></div>
+                <div class="text-sm text-zinc-500 mono" x-show="total > 0" x-text="total > 0 ? '/ ' + total : ''"></div>
+            </div>
+        </div>
+        <div class="card stat-card degraded p-5">
+            <div class="text-xs text-zinc-500 uppercase tracking-wider mb-2">Degraded</div>
+            <div class="text-4xl font-bold mono" x-text="counts.degraded || 0"></div>
+        </div>
+        <div class="card stat-card down p-5">
+            <div class="text-xs text-zinc-500 uppercase tracking-wider mb-2">Down</div>
+            <div class="text-4xl font-bold mono" x-text="counts.down || 0" :class="counts.down > 0 ? 'text-red-400' : ''"></div>
+        </div>
+        <div class="card stat-card inactive p-5">
+            <div class="text-xs text-zinc-500 uppercase tracking-wider mb-2">Inactive</div>
+            <div class="text-4xl font-bold mono" x-text="counts.inactive || 0"></div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2">
+            <template x-for="f in filters" :key="f.key">
+                <button class="filter-btn" :class="{ 'active': activeFilter === f.key }" @click="activeFilter = f.key">
+                    <span x-text="f.label"></span>
+                    <span class="ml-1.5 mono opacity-60" x-text="f.key === 'all' ? total : (counts[f.key] || 0)"></span>
+                </button>
+            </template>
+        </div>
+        <div class="relative">
+            <input
+                type="text"
+                placeholder="Buscar túnel…"
+                x-model="search"
+                class="bg-zinc-900 border border-zinc-800 rounded-md px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-zinc-600"
+            >
+            <svg class="absolute right-2.5 top-2 w-4 h-4 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card overflow-hidden">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left border-b border-zinc-800 bg-zinc-900/50">
+                    <th class="px-4 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500">Estado</th>
+                    <th class="px-4 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500">Nombre</th>
+                    <th class="px-4 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500">ID</th>
+                    <th class="px-4 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500 text-right">Conexiones</th>
+                    <th class="px-4 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500 text-right">Última vez visto</th>
+                    <th class="px-4 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500"></th>
+                </tr>
+            </thead>
+            <tbody>
+                <template x-for="t in filteredTunnels" :key="t.id">
+                    <tr class="row border-b border-zinc-800/50 last:border-0" @click="openTunnel(t.id)">
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="pulse-dot" :class="t.status"></span>
+                                <span class="badge" :class="t.status" x-text="t.status"></span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <span class="font-medium" x-text="t.name"></span>
+                        </td>
+                        <td class="px-4 py-3 mono text-xs text-zinc-500" x-text="t.id.substring(0, 12) + '…'"></td>
+                        <td class="px-4 py-3 text-right mono" x-text="t.connections"></td>
+                        <td class="px-4 py-3 text-right text-xs text-zinc-500" x-text="formatRelative(t.last_seen_at)"></td>
+                        <td class="px-4 py-3 text-right">
+                            <svg class="w-4 h-4 text-zinc-600 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </td>
+                    </tr>
+                </template>
+                <tr x-show="filteredTunnels.length === 0">
+                    <td colspan="6" class="px-4 py-12 text-center text-zinc-500">
+                        <div x-show="!loaded">Cargando…</div>
+                        <div x-show="loaded">No hay túneles que coincidan con el filtro.</div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <footer class="mt-8 text-xs text-zinc-600 text-center">
+        Polling cada <span class="mono" x-text="pollInterval"></span>s · Total: <span class="mono" x-text="total"></span> túneles
+    </footer>
+</div>
+
+<script>
+function dashboard() {
+    return {
+        counts: {},
+        tunnels: [],
+        total: 0,
+        loaded: false,
+        loading: false,
+        lastPoll: null,
+        lastPollHuman: '—',
+        pollInterval: 30,
+        search: '',
+        activeFilter: 'all',
+        filters: [
+            { key: 'all', label: 'Todos' },
+            { key: 'healthy', label: 'Healthy' },
+            { key: 'degraded', label: 'Degraded' },
+            { key: 'down', label: 'Down' },
+            { key: 'inactive', label: 'Inactive' },
+        ],
+        get filteredTunnels() {
+            let list = this.tunnels;
+            if (this.activeFilter !== 'all') {
+                list = list.filter(t => t.status === this.activeFilter);
+            }
+            if (this.search.trim()) {
+                const q = this.search.toLowerCase();
+                list = list.filter(t => t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q));
+            }
+            // Down primero, luego degraded, luego healthy, inactive al final
+            const order = { down: 0, degraded: 1, unknown: 2, healthy: 3, inactive: 4 };
+            return [...list].sort((a, b) => (order[a.status] ?? 5) - (order[b.status] ?? 5) || a.name.localeCompare(b.name));
+        },
+        async init() {
+            await this.fetchData();
+            setInterval(() => this.fetchData(), 15000); // refresh UI cada 15s (el polling backend es cada 30s)
+            setInterval(() => this.updateRelativeTime(), 1000);
+        },
+        async fetchData() {
+            this.loading = true;
+            try {
+                const r = await fetch('/api/summary');
+                const data = await r.json();
+                this.counts = data.counts;
+                this.tunnels = data.tunnels;
+                this.total = data.total;
+                this.lastPoll = data.last_poll;
+                this.updateRelativeTime();
+                this.loaded = true;
+            } catch (e) {
+                console.error(e);
+            } finally {
+                this.loading = false;
+            }
+        },
+        updateRelativeTime() {
+            if (!this.lastPoll) { this.lastPollHuman = '—'; return; }
+            const diff = (Date.now() - new Date(this.lastPoll).getTime()) / 1000;
+            if (diff < 60) this.lastPollHuman = `hace ${Math.floor(diff)}s`;
+            else if (diff < 3600) this.lastPollHuman = `hace ${Math.floor(diff / 60)}m`;
+            else this.lastPollHuman = `hace ${Math.floor(diff / 3600)}h`;
+        },
+        formatRelative(iso) {
+            if (!iso) return '—';
+            const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+            if (diff < 60) return `${Math.floor(diff)}s`;
+            if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+            if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+            return `${Math.floor(diff / 86400)}d`;
+        },
+        openTunnel(id) {
+            window.location.href = `/tunnel/${id}`;
+        },
+    };
+}
+</script>
+</body>
+</html>

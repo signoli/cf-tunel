@@ -1,0 +1,20 @@
+services:
+  dashboard:
+    build: .
+    container_name: cloudflared-dashboard
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # Expuesto a la LAN en 1455. El dashboard NO tiene auth — solo seguro
+      # si la red es de confianza. Si necesitás cerrarlo, volvé a "127.0.0.1:1455:8080".
+      - "1455:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - DATABASE_PATH=/data/dashboard.db
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
